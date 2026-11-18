@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ExpedientesMedicos.API/ExpedientesMedicos.API.csproj" />
+    <Project Path="src/ExpedientesMedicos.Core/ExpedientesMedicos.Core.csproj" />
+    <Project Path="src/ExpedientesMedicos.Infrastructure/ExpedientesMedicos.Infrastructure.csproj" />
+  </Folder>
+</Solution>

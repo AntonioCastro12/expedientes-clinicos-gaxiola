@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/.angular/
+**/.vs/
+*.doc
+*.docx
+*.odt
+src/ExpedientesMedicos.API/expedientes_medicos.db-shm
+src/ExpedientesMedicos.API/expedientes_medicos.db-wal
