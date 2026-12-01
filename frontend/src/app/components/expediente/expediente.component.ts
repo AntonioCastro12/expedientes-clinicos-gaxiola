@@ -1,4 +1,4 @@
-import { Component, OnInit, ChangeDetectorRef } from '@angular/core';
+import { Component, OnInit, ChangeDetectorRef, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -1398,9 +1398,16 @@ interface GrupoAnio {
       .no-print {
         display: none !important;
       }
-      .exp-page, .exp-container {
+      .exp-page,
+      .exp-container,
+      .editor-section {
+        display: block !important;
         background: #ffffff !important;
         padding: 0 !important;
+        margin: 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        width: 100% !important;
         max-width: 100% !important;
       }
     }
@@ -1419,8 +1426,10 @@ export class ExpedienteComponent implements OnInit {
 
   limiteVisible = 10;
 
+  @ViewChild(HojaMembretadaComponent) hojaMembretadaRef?: HojaMembretadaComponent;
+
   mostrarEditor = false;
-  tipoEditorInicial?: 'Consulta' | 'Nota Médica' | 'Receta' | 'Estudio' | 'Informe Médico';
+  tipoEditorInicial?: 'Consulta' | 'Nota Médica' | 'Receta' | 'Estudio' | 'Informe Médico' | 'Solo Membrete';
   consultaParaMembrete: Consulta | null = null;
 
   private readonly mesesCortos = [
@@ -1441,7 +1450,8 @@ export class ExpedienteComponent implements OnInit {
   ) {}
 
   ngOnInit() {
-    const id = Number(this.route.snapshot.paramMap.get('id'));
+    const ref = this.route.snapshot.paramMap.get('ref') ?? '';
+    const id = this.svc.idDeRef(ref);
     const accion = this.route.snapshot.queryParamMap.get('accion');
 
     if (accion === 'consulta') {
@@ -1452,17 +1462,18 @@ export class ExpedienteComponent implements OnInit {
       this.mostrarEditor = true;
     }
 
-    const enCache = this.svc.obtenerExpedienteCache(id);
+    const enCache = id !== undefined ? this.svc.obtenerExpedienteCache(id) : undefined;
     if (enCache) {
       this.paciente = enCache;
       this.cdr.detectChanges();
       return;
     }
 
-    const resumen = this.svc.obtenerResumenCache(id);
+    const resumen = id !== undefined ? this.svc.obtenerResumenCache(id) : undefined;
     if (resumen) {
       this.paciente = {
         id: resumen.id,
+        ref: resumen.ref,
         nombreCompleto: resumen.nombreCompleto,
         edad: resumen.edad,
         fechaNacimiento: resumen.fechaNacimiento,
@@ -1474,11 +1485,11 @@ export class ExpedienteComponent implements OnInit {
       this.cdr.detectChanges();
     }
 
-    this.cargarExpediente(id);
+    this.cargarExpediente(ref);
   }
 
-  private cargarExpediente(id: number, forzar = false) {
-    this.svc.getPaciente(id, forzar).subscribe({
+  private cargarExpediente(ref: string, forzar = false) {
+    this.svc.getPacientePorRef(ref, forzar).subscribe({
       next: p => {
         this.paciente = p;
         this.cargandoConsultas = false;
@@ -1508,29 +1519,33 @@ export class ExpedienteComponent implements OnInit {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  private lanzarImpresionLimpia() {
+    if (this.hojaMembretadaRef) {
+      this.hojaMembretadaRef.imprimirHoja();
+    }
+  }
+
   imprimirRegistroEnMembrete(event: Event, c: Consulta) {
     event.stopPropagation();
+    this.tipoEditorInicial = undefined;
     this.consultaParaMembrete = c;
     this.mostrarEditor = true;
     this.cdr.detectChanges();
-    setTimeout(() => window.print(), 120);
+    setTimeout(() => this.lanzarImpresionLimpia(), 120);
   }
 
   imprimirConMembrete() {
-    if (!this.mostrarEditor) {
-      this.consultaParaMembrete = this.paciente?.consultas?.[0] ?? null;
-      this.mostrarEditor = true;
-      this.cdr.detectChanges();
-      setTimeout(() => window.print(), 120);
-    } else {
-      window.print();
-    }
+    this.consultaParaMembrete = null;
+    this.tipoEditorInicial = 'Solo Membrete';
+    this.mostrarEditor = true;
+    this.cdr.detectChanges();
+    setTimeout(() => this.lanzarImpresionLimpia(), 120);
   }
 
   alGuardarConsulta() {
     if (!this.paciente) return;
     this.mostrarEditor = false;
-    this.cargarExpediente(this.paciente.id, true);
+    this.cargarExpediente(this.paciente.ref, true);
   }
 
   // ===========================================================================

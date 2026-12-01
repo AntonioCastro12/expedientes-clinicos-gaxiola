@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { AuthService, EVENTO_SESION_EXPIRADA } from './services/auth.service';
 
 @Component({
   selector: 'app-root',
@@ -46,7 +47,7 @@ import { MatIconModule } from '@angular/material/icon';
         </div>
 
         <div class="pin-error-msg" *ngIf="errorPin">
-          PIN incorrecto. Intente nuevamente.
+          {{ mensajeErrorPin }}
         </div>
 
         <div class="pin-success-msg" *ngIf="animandoExito">
@@ -125,6 +126,14 @@ import { MatIconModule } from '@angular/material/icon';
       display: block;
       min-height: 100vh;
       background: #f8fafc;
+    }
+
+    @media print {
+      :host {
+        min-height: 0 !important;
+        height: auto !important;
+        background: #ffffff !important;
+      }
     }
 
     .pin-lock-screen {
@@ -570,28 +579,35 @@ import { MatIconModule } from '@angular/material/icon';
   `]
 })
 export class App implements OnInit {
-  private readonly STORAGE_KEY_AUTH = 'gaxiola_pin_unlocked_v1';
-  private readonly STORAGE_KEY_CUSTOM_PIN = 'gaxiola_custom_pin_v1';
-  // PIN por defecto: 4355 (últimos 4 dígitos del teléfono del consultorio 624-4355)
-  private readonly DEFAULT_PIN = '4355';
-
   desbloqueado = false;
   pinIngresado = '';
   errorPin = false;
+  mensajeErrorPin = 'PIN incorrecto. Intente nuevamente.';
+  verificando = false;
   animandoExito = false;
   recordarDispositivo = true;
 
   mostrandoModalPin = false;
   nuevoPinTemp = '';
   mensajeCambioPin = '';
+  private tituloOriginal = 'Expedientes Clínicos — Dr. Gaxiola';
 
-  constructor(private cdr: ChangeDetectorRef) {}
+  constructor(private cdr: ChangeDetectorRef, private auth: AuthService) {}
+
+  @HostListener('window:beforeprint')
+  alAntesDeImprimir() {
+    this.tituloOriginal = document.title || this.tituloOriginal;
+    document.title = ' ';
+  }
+
+  @HostListener('window:afterprint')
+  alDespuesDeImprimir() {
+    document.title = this.tituloOriginal;
+  }
 
   ngOnInit() {
-    const guardado = localStorage.getItem(this.STORAGE_KEY_AUTH) || sessionStorage.getItem(this.STORAGE_KEY_AUTH);
-    if (guardado === 'true') {
-      this.desbloqueado = true;
-    }
+    // La sesión la entrega y firma el servidor al validar el PIN; el navegador ya no conoce el PIN.
+    this.desbloqueado = this.auth.haySesion();
 
     window.addEventListener('gaxiola-abrir-pin-modal', () => {
       this.nuevoPinTemp = '';
@@ -599,10 +615,16 @@ export class App implements OnInit {
       this.mostrandoModalPin = true;
       this.cdr.detectChanges();
     });
-  }
 
-  private get pinActual(): string {
-    return localStorage.getItem(this.STORAGE_KEY_CUSTOM_PIN) || this.DEFAULT_PIN;
+    // Si el servidor rechaza la sesión (expiró o es inválida) se vuelve a pedir el PIN
+    window.addEventListener(EVENTO_SESION_EXPIRADA, () => {
+      this.mostrandoModalPin = false;
+      this.animandoExito = false;
+      this.verificando = false;
+      this.desbloqueado = false;
+      this.pinIngresado = '';
+      this.cdr.detectChanges();
+    });
   }
 
   @HostListener('window:keydown', ['$event'])
@@ -621,7 +643,7 @@ export class App implements OnInit {
   }
 
   agregarDigito(d: string) {
-    if (this.pinIngresado.length >= 4 || this.animandoExito) return;
+    if (this.pinIngresado.length >= 4 || this.animandoExito || this.verificando) return;
     this.errorPin = false;
     this.pinIngresado += d;
     if (this.pinIngresado.length === 4) {
@@ -631,50 +653,57 @@ export class App implements OnInit {
   }
 
   borrarUltimo() {
-    if (this.animandoExito) return;
+    if (this.animandoExito || this.verificando) return;
     this.errorPin = false;
     this.pinIngresado = this.pinIngresado.slice(0, -1);
     this.cdr.detectChanges();
   }
 
   limpiarPin() {
-    if (this.animandoExito) return;
+    if (this.animandoExito || this.verificando) return;
     this.errorPin = false;
     this.pinIngresado = '';
     this.cdr.detectChanges();
   }
 
   private verificarPin() {
-    if (this.pinIngresado === this.pinActual) {
-      this.errorPin = false;
-      this.animandoExito = true;
-      if (this.recordarDispositivo) {
-        localStorage.setItem(this.STORAGE_KEY_AUTH, 'true');
-      } else {
-        sessionStorage.setItem(this.STORAGE_KEY_AUTH, 'true');
-      }
-      this.cdr.detectChanges();
+    this.verificando = true;
+    this.auth.login(this.pinIngresado, this.recordarDispositivo).subscribe({
+      next: () => {
+        this.errorPin = false;
+        this.animandoExito = true;
+        this.cdr.detectChanges();
 
-      // Dar tiempo a la animación de ola verde y desbloqueo suave antes de mostrar los expedientes
-      setTimeout(() => {
-        this.desbloqueado = true;
-        this.animandoExito = false;
-        this.pinIngresado = '';
+        // Dar tiempo a la animación de ola verde y desbloqueo suave antes de mostrar los expedientes
+        setTimeout(() => {
+          this.desbloqueado = true;
+          this.animandoExito = false;
+          this.verificando = false;
+          this.pinIngresado = '';
+          this.cdr.detectChanges();
+        }, 780);
+      },
+      error: err => {
+        this.errorPin = true;
+        if (err?.status === 429) {
+          this.mensajeErrorPin = 'Demasiados intentos. Espere unos minutos e intente de nuevo.';
+        } else if (err?.status === 0) {
+          this.mensajeErrorPin = 'No hay conexión con el servidor.';
+        } else {
+          this.mensajeErrorPin = 'PIN incorrecto. Intente nuevamente.';
+        }
+        this.verificando = false;
+        setTimeout(() => {
+          this.pinIngresado = '';
+          this.cdr.detectChanges();
+        }, 450);
         this.cdr.detectChanges();
-      }, 780);
-    } else {
-      this.errorPin = true;
-      setTimeout(() => {
-        this.pinIngresado = '';
-        this.cdr.detectChanges();
-      }, 450);
-    }
-    this.cdr.detectChanges();
+      }
+    });
   }
 
   bloquearAhora() {
-    localStorage.removeItem(this.STORAGE_KEY_AUTH);
-    sessionStorage.removeItem(this.STORAGE_KEY_AUTH);
+    this.auth.cerrarSesion();
     this.mostrandoModalPin = false;
     this.animandoExito = false;
     this.desbloqueado = false;
@@ -688,8 +717,16 @@ export class App implements OnInit {
       this.mensajeCambioPin = 'El PIN debe ser de exactamente 4 números.';
       return;
     }
-    localStorage.setItem(this.STORAGE_KEY_CUSTOM_PIN, limpio);
-    this.mensajeCambioPin = `✓ PIN actualizado a ${limpio}.`;
-    this.cdr.detectChanges();
+    this.auth.cambiarPin(limpio).subscribe({
+      next: () => {
+        this.mensajeCambioPin = '✓ PIN actualizado en el servidor.';
+        this.nuevoPinTemp = '';
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.mensajeCambioPin = 'No se pudo actualizar el PIN. Intente de nuevo.';
+        this.cdr.detectChanges();
+      }
+    });
   }
 }

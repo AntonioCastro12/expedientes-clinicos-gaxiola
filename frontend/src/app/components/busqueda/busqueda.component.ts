@@ -88,6 +88,11 @@ export interface ApartadoMenu {
               <span>{{ importando ? 'Importando…' : 'Importar archivo' }}</span>
             </button>
 
+            <button class="btn-outline" type="button" (click)="abrirHojaMembretadaSola()">
+              <mat-icon>description</mat-icon>
+              <span>Hoja membretada</span>
+            </button>
+
             <button class="btn-primary-teal" type="button" (click)="abrirEditorConApartado()">
               <mat-icon>{{ mostrarEditor ? 'arrow_back' : 'add' }}</mat-icon>
               <span>{{ mostrarEditor ? 'Volver a la lista' : 'Nuevo paciente' }}</span>
@@ -120,6 +125,7 @@ export interface ApartadoMenu {
         <section *ngIf="mostrarEditor">
           <app-hoja-membretada
             [fuenteInicial]="fuenteParaEditor"
+            [tipoInicial]="tipoInicialEditor"
             [mostrarCerrar]="true"
             (guardado)="alGuardarEnEditor($event)"
             (cerrar)="mostrarEditor = false">
@@ -1175,6 +1181,9 @@ export interface ApartadoMenu {
         padding: 9px 10px;
         font-size: 12px;
       }
+      .btn-primary-teal {
+        grid-column: 1 / -1;
+      }
 
       .search-section {
         width: 100%;
@@ -1288,6 +1297,24 @@ export interface ApartadoMenu {
         font-size: 11px;
       }
     }
+
+    @media print {
+      .no-print {
+        display: none !important;
+      }
+      .workspace-layout,
+      .center-workspace {
+        display: block !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow: visible !important;
+      }
+    }
   `]
 })
 export class BusquedaComponent implements OnInit {
@@ -1305,6 +1332,7 @@ export class BusquedaComponent implements OnInit {
   apartadoActivo: ApartadoMenu = this.apartados[0];
   mostrarEditor = false;
   fuenteParaEditor = 'formato carta copia 5.0.docx';
+  tipoInicialEditor?: 'Consulta' | 'Informe Médico' | 'Solo Membrete';
 
   searchCtrl = new FormControl('');
   resultado: BusquedaResult | null = null;
@@ -1585,16 +1613,23 @@ export class BusquedaComponent implements OnInit {
   }
 
   abrirEditorConApartado() {
-    if (this.mostrarEditor) {
+    if (this.mostrarEditor && this.tipoInicialEditor !== 'Solo Membrete') {
       this.mostrarEditor = false;
       this.cdr.detectChanges();
       return;
     }
+    this.tipoInicialEditor = undefined;
     if (this.apartadoActivo.id === '3.5') this.fuenteParaEditor = 'formato carta copia 3.5.doc';
     else if (this.apartadoActivo.id === '4.0') this.fuenteParaEditor = 'formato carta copia 4.0.docx';
     else if (this.apartadoActivo.id === '4.5') this.fuenteParaEditor = 'formato carta copia 4.5.docx';
     else if (this.apartadoActivo.id === 'informes') this.fuenteParaEditor = 'informes médicos 2.doc';
     else this.fuenteParaEditor = 'formato carta copia 5.0.docx';
+    this.mostrarEditor = true;
+    this.cdr.detectChanges();
+  }
+
+  abrirHojaMembretadaSola() {
+    this.tipoInicialEditor = 'Solo Membrete';
     this.mostrarEditor = true;
     this.cdr.detectChanges();
   }
@@ -1703,11 +1738,15 @@ export class BusquedaComponent implements OnInit {
   }
 
   verExpediente(id: number) {
-    this.router.navigate(['/expediente', id]);
+    const ref = this.svc.refDe(id);
+    if (!ref) return;
+    this.router.navigate(['/expediente', ref]);
   }
 
   abrirConAccion(id: number, accion: 'consulta' | 'informe') {
-    this.router.navigate(['/expediente', id], { queryParams: { accion } });
+    const ref = this.svc.refDe(id);
+    if (!ref) return;
+    this.router.navigate(['/expediente', ref], { queryParams: { accion } });
   }
 
   subirArchivo(event: Event) {

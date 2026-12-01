@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { ExpedientesService, Consulta, Paciente } from '../../services/expedientes.service';
+import { PrintPdfService } from '../../services/print-pdf.service';
 
 @Component({
   selector: 'app-hoja-membretada',
@@ -74,12 +75,29 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
                 <span class="chip-check">{{ incluirInforme ? '✓' : '+' }}</span>
                 <span>Informe médico</span>
               </button>
+
+              <button
+                type="button"
+                class="toggle-chip membrete-blank-chip"
+                [class.active]="modoSoloMembrete"
+                (click)="activarSoloMembrete()">
+                <span class="chip-check">{{ modoSoloMembrete ? '✓' : '📄' }}</span>
+                <span>Solo hoja membretada</span>
+              </button>
             </div>
           </div>
 
-          <!-- Acciones derechas: Copia destino + Guardar + Imprimir + Cerrar -->
+          <!-- Acciones derechas: Formato + Copia destino + Guardar + Imprimir + Cerrar -->
           <div class="composer-actions">
-            <div class="copy-selector-pill" title="Apartado donde se guardará este registro">
+            <div class="copy-selector-pill" title="Modo de impresión">
+              <mat-icon>aspect_ratio</mat-icon>
+              <select [(ngModel)]="formatoHoja" [disabled]="modoSoloMembrete">
+                <option value="recetario">Recetario (sin membrete ni fecha)</option>
+                <option value="carta">Hoja carta (con membrete)</option>
+              </select>
+            </div>
+
+            <div class="copy-selector-pill" *ngIf="!modoSoloMembrete" title="Apartado donde se guardará este registro">
               <mat-icon>folder_open</mat-icon>
               <select [ngModel]="fuenteArchivo" (ngModelChange)="seleccionarCopiaDestino($event)">
                 <option value="formato carta copia 3.5.doc">Copia 3.5</option>
@@ -91,6 +109,7 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
             </div>
 
             <button
+              *ngIf="!modoSoloMembrete"
               type="button"
               class="btn-composer-save"
               (click)="guardarEnExpediente()"
@@ -102,9 +121,10 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
             <button
               type="button"
               class="btn-composer-print"
+              [class.btn-print-primary]="modoSoloMembrete"
               (click)="imprimirHoja()">
               <mat-icon>print</mat-icon>
-              <span>Imprimir hoja</span>
+              <span>{{ modoSoloMembrete ? 'Imprimir hoja membretada' : (formatoHoja === 'recetario' ? 'Imprimir receta' : 'Imprimir hoja') }}</span>
             </button>
 
             <button
@@ -147,49 +167,98 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
       </div>
 
       <!-- ======================================================================= -->
-      <!-- HOJA MEMBRETADA OFICIAL DEL DR. DAVID ANTONIO GAXIOLA GAXIOLA           -->
-      <!-- Se auto-acomoda dinámicamente según las secciones combinadas            -->
+      <!-- HOJA MEMBRETADA / RECETARIO OFICIAL DEL DR. DAVID ANTONIO GAXIOLA       -->
+      <!-- Se auto-acomoda dinámicamente al tamaño Recetario o Carta               -->
       <!-- ======================================================================= -->
-      <div class="word-sheet" [class.compact-sheet]="cantidadSeccionesActivas >= 3">
+      <div
+        class="word-sheet"
+        [class.formato-recetario]="formatoHoja === 'recetario'"
+        [class.formato-carta]="formatoHoja === 'carta'"
+        [class.compact-sheet]="cantidadSeccionesActivas >= 3"
+        [class.recetario-denso]="formatoHoja === 'recetario' && totalLineasImprimibles >= 8"
+        [class.recetario-muy-denso]="formatoHoja === 'recetario' && totalLineasImprimibles >= 13">
 
-        <!-- MEMBRETE OFICIAL IDÉNTICO AL WORD DEL DOCTOR (CON SU LOGO VECTORIAL ORIGINAL) -->
-        <header class="gaxiola-letterhead">
-          <div class="gaxiola-logo">
-            <svg viewBox="0 0 1110 1110" width="72" height="72" xmlns="http://www.w3.org/2000/svg">
-              <g transform="translate(152, 150)">
-                <path fill="#000000" d="M771,316 L778,290 783,264 784,235 781,207 773,176 757,145 734,115 701,83 678,66 652,50 626,37 600,25 573,17 544,10 517,5 489,1 461,0 433,1 407,2 381,5 357,10 334,14 314,21 294,28 266,41 239,56 212,71 184,90 157,109 131,130 107,153 85,178 64,204 46,230 31,257 18,286 8,314 2,345 0,375 3,405 9,432 19,460 31,484 45,507 62,529 81,547 102,565 126,578 150,589 176,598 202,603 230,605 259,603 289,598 320,588 350,575 366,601 371,631 373,664 370,697 368,714 370,734 373,757 380,780 390,806 404,831 425,855 450,878 514,802 504,779 498,746 499,708 512,672 527,671 545,665 567,652 590,632 614,605 636,567 656,520 672,460 681,452 692,442 705,429 719,414 734,395 747,373 760,346 771,316 Z"/>
+        <!-- AVISO SUTIL EN PANTALLA CUANDO ESTÁ EN MODO RECETARIO PREIMPRESO -->
+        <div class="preprinted-hint no-print" *ngIf="formatoHoja === 'recetario'">
+          <span>Modo Receta · <strong>Sin membrete y sin fecha</strong> al imprimir sobre su recetario preimpreso</span>
+        </div>
+
+        <!-- MARCA DE AGUA CENTRAL SUTIL (SOLO EN HOJAS CARTA CON MEMBRETE) -->
+        <div class="gaxiola-watermark" *ngIf="formatoHoja === 'carta'" aria-hidden="true">
+          <svg viewBox="0 0 200 200" width="250" height="250" xmlns="http://www.w3.org/2000/svg">
+            <path d="M 124 184.7 A 88 88 0 1 0 88 187.2 C 98 188.5, 105 183, 103 172 L 99.5 157" fill="none" stroke="#0d2238" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="91" y="151.5" width="14.5" height="6.5" rx="2.5" transform="rotate(-10 98 155)" fill="#0d2238"/>
+            <path d="M 69.9 167.6 A 74 74 0 1 1 130.1 167.6" fill="none" stroke="#d97236" stroke-width="5.5" stroke-linecap="round"/>
+            <path d="M 95 52 C 81 47, 65 54, 61 67 C 48 69, 42 83, 48 95 C 42 105, 48 120, 62 122 C 66 131, 80 132, 87 124" fill="none" stroke="#0d2238" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M 78 53 C 76 63, 82 69, 90 68" fill="none" stroke="#0d2238" stroke-width="5" stroke-linecap="round"/>
+            <path d="M 61 67 C 68 72, 72 79, 67 86" fill="none" stroke="#0d2238" stroke-width="5" stroke-linecap="round"/>
+            <path d="M 48 95 C 60 93, 70 97, 78 89" fill="none" stroke="#0d2238" stroke-width="5" stroke-linecap="round"/>
+            <path d="M 65 95 C 64 105, 71 112, 81 110" fill="none" stroke="#0d2238" stroke-width="5" stroke-linecap="round"/>
+            <path d="M 85 77 C 80 82, 82 91, 89 94" fill="none" stroke="#0d2238" stroke-width="4.8" stroke-linecap="round"/>
+            <g fill="#d97236">
+              <path transform="translate(104, 53) rotate(10) scale(0.9)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+              <path transform="translate(106, 67) rotate(14) scale(0.95)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+              <path transform="translate(104, 81) rotate(18)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+              <path transform="translate(99, 95) rotate(20) scale(1.04)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+              <path transform="translate(94, 109) rotate(14) scale(1.06)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+              <path transform="translate(91, 124) rotate(4) scale(1.06)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+              <path transform="translate(93, 139) rotate(-8) scale(1.02)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+            </g>
+            <path fill="#0d2238" d="M 116 52 C 133 57, 143 74, 141 93 C 139 106, 131 115, 126 123 C 121 131, 117 140, 121 153 C 113 145, 109 134, 111 122 C 113 110, 120 100, 122 86 C 124 73, 121 61, 116 52 Z"/>
+          </svg>
+        </div>
+
+        <!-- NUEVO MEMBRETE MODERNO AZUL MARINO Y COBRE (OCULTO EN MODO RECETA) -->
+        <header
+          class="gaxiola-letterhead"
+          [class.no-print]="formatoHoja === 'recetario'"
+          [class.membrete-guia]="formatoHoja === 'recetario'">
+          <div class="gaxiola-crest">
+            <svg viewBox="0 0 200 200" width="84" height="84" xmlns="http://www.w3.org/2000/svg">
+              <!-- Anillo exterior azul marino con tallo medular continuo -->
+              <path d="M 124 184.7 A 88 88 0 1 0 88 187.2 C 98 188.5, 105 183, 103 172 L 99.5 157" fill="none" stroke="#0d2238" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="91" y="151.5" width="14.5" height="6.5" rx="2.5" transform="rotate(-10 98 155)" fill="#0d2238"/>
+              <!-- Anillo interior cobre -->
+              <path d="M 69.9 167.6 A 74 74 0 1 1 130.1 167.6" fill="none" stroke="#d97236" stroke-width="5.5" stroke-linecap="round"/>
+              <!-- Hemisferio cerebral izquierdo -->
+              <path d="M 95 52 C 81 47, 65 54, 61 67 C 48 69, 42 83, 48 95 C 42 105, 48 120, 62 122 C 66 131, 80 132, 87 124" fill="none" stroke="#0d2238" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M 78 53 C 76 63, 82 69, 90 68" fill="none" stroke="#0d2238" stroke-width="5" stroke-linecap="round"/>
+              <path d="M 61 67 C 68 72, 72 79, 67 86" fill="none" stroke="#0d2238" stroke-width="5" stroke-linecap="round"/>
+              <path d="M 48 95 C 60 93, 70 97, 78 89" fill="none" stroke="#0d2238" stroke-width="5" stroke-linecap="round"/>
+              <path d="M 65 95 C 64 105, 71 112, 81 110" fill="none" stroke="#0d2238" stroke-width="5" stroke-linecap="round"/>
+              <path d="M 85 77 C 80 82, 82 91, 89 94" fill="none" stroke="#0d2238" stroke-width="4.8" stroke-linecap="round"/>
+              <!-- Columna vertebral central en S (7 vértebras cobre) -->
+              <g fill="#d97236">
+                <path transform="translate(104, 53) rotate(10) scale(0.9)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+                <path transform="translate(106, 67) rotate(14) scale(0.95)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+                <path transform="translate(104, 81) rotate(18)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+                <path transform="translate(99, 95) rotate(20) scale(1.04)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+                <path transform="translate(94, 109) rotate(14) scale(1.06)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+                <path transform="translate(91, 124) rotate(4) scale(1.06)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
+                <path transform="translate(93, 139) rotate(-8) scale(1.02)" d="M -8 -4.2 L -11.5 -1.8 L -8 0.8 L -8 4.2 Q 0 5, 8 3.8 Q 10 0, 8 -3.8 Q 0 -5, -8 -4.2 Z"/>
               </g>
-              <g transform="translate(183, 175)">
-                <path fill="#FFFFFF" d="M675,95 L661,95 650,98 641,103 638,104 639,91 637,75 629,61 614,46 609,44 602,41 595,38 586,35 578,31 568,26 556,23 545,19 553,36 559,54 557,71 547,88 545,91 542,92 537,92 533,90 530,87 530,82 530,79 533,75 537,67 539,56 536,46 532,38 524,29 519,21 513,15 509,10 494,8 478,5 464,3 448,2 434,0 418,0 404,2 388,3 376,13 369,25 365,35 363,39 360,33 355,28 350,23 343,19 336,18 327,16 317,18 306,22 291,28 277,35 260,44 243,52 227,61 212,69 201,77 192,82 187,87 182,92 178,98 175,104 171,123 169,144 171,166 176,186 178,190 176,195 175,197 172,200 168,200 164,200 161,197 159,195 152,177 149,159 149,140 151,123 145,123 138,123 132,124 125,126 119,127 113,130 107,133 103,137 100,140 97,143 93,146 90,150 86,166 84,180 87,192 96,202 99,205 99,209 99,212 97,216 95,219 90,219 87,219 83,218 76,210 70,203 66,195 64,184 59,195 51,206,47 215,43 223,37 241,33 253,33 265,36 272,21 276,11 285,4 298,0 312,0 335,2 370,13 409,27 445,37 459,48 476,64 492,82 507,97 519,115 530,130 534,143 534,139 522,138 512,139 501,142 491,143 488,146 485,151 484,155 484,158 485,161 488,162 492,161 496,161 496,159 505,158 514,161 522,166 531,178 538,194 544,210 547,228 547,247 545,264 542,281 538,296 531,280 525,271 511 Z"/>
-              </g>
-              <g transform="translate(368, 201)">
-                <path fill="#000000" d="M230,68 L237,71 245,72 250,75 257,78 263,82 270,87 276,92 283,98 286,101 291,101 295,101 298,98 301,95 301,91 301,88 298,84 288,75 278,66 266,61 256,55 268,46 276,35 283,25 289,15 289,10 289,6 286,3 283,0 279,0 276,0 272,3 270,6 266,15 260,23 252,32 242,41 229,46 214,51 199,52 180,49 151,45 122,48 95,55 69,66 46,81 26,97 12,111 2,124 0,128 0,131 2,135 4,138 9,140 13,140 16,137 19,134 26,124 39,112 56,100 76,87 98,77 124,68 150,66 175,69 183,71 190,72 197,72 204,72 211,72 217,71 224,69 230,68 Z"/>
-              </g>
-              <g transform="translate(705, 299)">
-                <path fill="#000000" d="M182,52 L181,48 179,45 175,43 171,43 168,45 165,46 163,50 162,55 162,60 162,68 159,73 153,81 151,83 148,86 145,88 140,89 140,75 138,60 133,48 128,36 119,26 109,16 96,7 81,0 79,0 74,0 71,3 69,6 67,10 69,13 70,17 74,19 87,25 97,32 106,40 112,50 117,60 119,72 120,86 119,101 117,105 116,109 113,114 109,117 100,122 89,125 76,128 63,129 48,129 35,129 23,128 12,127 8,127 4,128 1,131 0,135 0,140 2,142 4,145 8,147 18,148 30,150 44,150 61,150 77,148 93,145 109,140 122,132 128,128 132,122 135,117 138,111 149,108 158,104 163,99 169,94 176,83 181,73 182,63 182,52 Z"/>
-              </g>
-              <g transform="translate(210, 486)">
-                <path fill="#000000" d="M193,89 L188,91 187,93 185,98 185,102 187,109 187,115 184,121 181,125 175,128 167,128 157,125 145,119 142,119 138,119 135,121 132,124 126,131 119,137 111,141 102,144 92,145 83,147 75,145 68,142 57,134 53,124 53,114 56,102 59,89 60,76 59,62 56,47 49,34 42,22 30,10 16,0 11,0 9,0 4,1 1,4 0,9 1,13 3,16 6,19 26,36 36,57 39,79 36,96 33,116 36,135 44,150 59,161 69,165 80,167 92,167 103,165 115,161 125,157 135,150 144,141 154,145 162,147 170,148 177,148 183,147 187,145 191,144 194,141 201,132 206,121 207,109 204,96 203,92 200,91 195,89 193,89 Z"/>
-              </g>
-              <g transform="translate(587, 385)">
-                <path fill="#000000" d="M141,105 L128,105 113,105 99,108 82,112 66,120 50,128 34,141 21,157 20,156 20,150 21,138 27,124 37,111 50,100 59,91 64,82 67,74 67,66 66,58 63,48 59,39 53,31 47,23 40,15 31,8 24,2 21,0 17,0 13,2 10,5 8,8 8,12 10,16 13,19 26,29 37,41 44,54 47,66 47,69 46,74 44,78 40,84 30,91 21,100 14,108 8,117 4,125 1,134 0,143 0,151 1,161 5,169 11,176 18,182 23,183 27,183 30,180 33,177 47,158 63,144 80,135 96,130 112,127 125,125 138,125 145,124 148,121 149,117 149,112 145,107 141,105 Z"/>
-              </g>
-              <g transform="translate(600, 584)">
-                <path fill="#FFFFFF" d="M169,17 L152,6 132,0 107,1 83,7 59,17 36,30 18,46 5,63 0,82 0,103 5,123 14,144 25,161 38,177 53,187 66,194 80,191 99,177 122,154 143,125 162,95 175,64 178,37 169,17 Z"/>
-              </g>
-              <g transform="translate(556, 710)">
-                <path fill="#FFFFFF" d="M0,0 L6,25 8,62 6,101 3,131 2,150 2,169 5,189 9,207 16,227 25,245 35,261 49,275 65,255 52,223 46,181 49,137 65,101 57,92 48,84 39,72 32,59 23,45 16,30 9,16 0,0 Z"/>
-              </g>
+              <!-- Silueta posterior derecha azul marino -->
+              <path fill="#0d2238" d="M 116 52 C 133 57, 143 74, 141 93 C 139 106, 131 115, 126 123 C 121 131, 117 140, 121 153 C 113 145, 109 134, 111 122 C 113 110, 120 100, 122 86 C 124 73, 121 61, 116 52 Z"/>
             </svg>
           </div>
 
-          <div class="gaxiola-header-text">
-            <div class="w-dr-name">DR DAVID ANTONIO GAXIOLA GAXIOLA</div>
-            <div class="w-specialty">NEUROCIRUJANO</div>
-            <div class="w-uni">UNIVERSIDAD AUTONOMA DE GUADALAJARA</div>
-            <div class="w-cmn">CENTRO MEDICO NACIONAL DEL NORESTE</div>
-            <div class="w-cert">CERTIFICADO POR EL CONSEJO MEXICANO DE CIRUGIA NEUROLOGICA No. 498</div>
-            <div class="w-cp">CP 1909265 &nbsp;&nbsp;&nbsp; C. ESP. 3270114</div>
+          <div class="gaxiola-identity">
+            <div class="lh-eyebrow">
+              <span class="eyebrow-copper">ESPECIALISTA EN</span>&nbsp;<span class="eyebrow-slate">NEUROCIRUGÍA</span>
+            </div>
+            <div class="lh-dr-name">Dr. David Antonio Gaxiola Gaxiola</div>
+            <div class="lh-institutions">
+              Universidad Autónoma de Guadalajara &bull; Centro Médico Nacional del Noreste
+            </div>
+            <div class="lh-cert">
+              Certificado por el Consejo Mexicano de Cirugía Neurológica No. 498
+            </div>
+          </div>
+
+          <div class="gaxiola-credentials">
+            <div class="cred-row"><span class="cred-lbl">CED. PROF.</span> <strong>1909265</strong></div>
+            <div class="cred-row"><span class="cred-lbl">CED. ESP.</span> <strong>3270114</strong></div>
+            <div class="cred-row"><span class="cred-lbl">CONSULTORIO</span> <strong>10-E</strong></div>
           </div>
         </header>
 
@@ -197,6 +266,17 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
         <!-- CUERPO DINÁMICO DE LA HOJA (SE ACOMODA SEGÚN LO SELECCIONADO)    -->
         <!-- =============================================================== -->
         <div class="sheet-dynamic-body">
+
+          <!-- MODO SOLO HOJA MEMBRETADA EN BLANCO -->
+          <div class="blank-letterhead-notice no-print" *ngIf="modoSoloMembrete">
+            <mat-icon>description</mat-icon>
+            <div>
+              <strong>Hoja membretada lista para imprimir</strong>
+              <p>Al presionar <em>Imprimir hoja membretada</em> saldrá únicamente el nuevo membrete y el pie de página en tamaño Carta, con el espacio central completamente limpio.</p>
+            </div>
+          </div>
+
+          <ng-container *ngIf="!modoSoloMembrete">
 
           <!-- CABECERA DEL PACIENTE (Modo Informe Médico Puro vs Modo Formato Carta Copia) -->
           <ng-container *ngIf="incluirInforme && !incluirReceta && !incluirCita && !incluirNota && !incluirEstudio; else cabeceraCartaEstandar">
@@ -216,9 +296,10 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
                   [(ngModel)]="nombrePaciente"
                   (ngModelChange)="alEscribirNombre($event)"
                   placeholder="NOMBRE COMPLETO DEL PACIENTE"
-                  class="w-input-informe-pac"
+                  class="w-input-informe-pac no-print"
                   autocomplete="off"
                 />
+                <span class="only-print w-informe-pac-impreso">{{ nombrePaciente.trim() }}</span>
                 <div class="sugerencias-dropdown no-print" *ngIf="mostrarSugerencias && sugerenciasPacientes.length > 0">
                   <button
                     type="button"
@@ -243,9 +324,10 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
                   (ngModelChange)="alEscribirNombre($event)"
                   (focus)="mostrarSugerencias = sugerenciasPacientes.length > 0"
                   placeholder="Nombre y Apellidos del Paciente"
-                  class="w-input-header w-nombre"
+                  class="w-input-header w-nombre no-print"
                   autocomplete="off"
                 />
+                <span class="only-print w-nombre-impreso">{{ nombrePaciente.trim() }}</span>
                 <div class="sugerencias-dropdown no-print" *ngIf="mostrarSugerencias && sugerenciasPacientes.length > 0">
                   <div class="sug-title">Seleccionar paciente existente:</div>
                   <button
@@ -261,26 +343,29 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
                 </div>
               </div>
 
-              <div class="w-edad-group">
-                <input type="number" [(ngModel)]="edad" placeholder="Edad" class="w-input-header w-edad" />
-                <span class="w-a-label">a</span>
+              <div class="w-edad-group" [class.no-print]="!edad">
+                <input type="number" [(ngModel)]="edad" placeholder="Edad" class="w-input-header w-edad no-print" />
+                <span class="w-a-label no-print">a</span>
+                <span class="only-print w-edad-impresa" *ngIf="edad">{{ edad }} a</span>
               </div>
 
-              <div class="w-fecha-group">
-                <input type="date" [(ngModel)]="fechaConsulta" class="w-input-header w-fecha no-print" />
-                <span class="only-print w-fecha-impresa">{{ fechaDdMmYyyy }}</span>
+              <div class="w-fecha-group" [class.fecha-oculta-recetario]="formatoHoja === 'recetario'">
+                <input type="date" [(ngModel)]="fechaConsulta" class="w-input-header w-fecha no-print" title="Fecha para el expediente" />
+                <span class="only-print w-fecha-impresa" *ngIf="formatoHoja !== 'recetario'">{{ fechaDdMmYyyy }}</span>
               </div>
             </div>
 
             <!-- Renglón 2: Signos Vitales (Ta 125/80   Peso 67.2 kg) -->
-            <div class="carta-row-vitales" [class.no-print]="!tensionArterial && !peso">
-              <div class="w-vital-pair" [class.no-print]="!tensionArterial">
+            <div class="carta-row-vitales" [class.no-print]="!tensionArterial.trim() && !peso.trim()">
+              <div class="w-vital-pair" [class.no-print]="!tensionArterial.trim()">
                 <span>Ta</span>
-                <input type="text" [(ngModel)]="tensionArterial" placeholder="120/80" class="w-input-vital" />
+                <input type="text" [(ngModel)]="tensionArterial" placeholder="120/80" class="w-input-vital no-print" />
+                <span class="only-print w-vital-impreso">{{ tensionArterial.trim() }}</span>
               </div>
-              <div class="w-vital-pair" [class.no-print]="!peso">
+              <div class="w-vital-pair" [class.no-print]="!peso.trim()">
                 <span>Peso</span>
-                <input type="text" [(ngModel)]="peso" placeholder="70 kg" class="w-input-vital" />
+                <input type="text" [(ngModel)]="peso" placeholder="70 kg" class="w-input-vital no-print" />
+                <span class="only-print w-vital-impreso">{{ pesoImpreso }}</span>
               </div>
             </div>
           </ng-template>
@@ -288,7 +373,7 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
           <!-- ============================================================= -->
           <!-- SECCIÓN 1: RECETA MÉDICA (MEDICAMENTOS 1.-, 2.-)              -->
           <!-- ============================================================= -->
-          <div class="sheet-section-block" *ngIf="incluirReceta">
+          <div class="sheet-section-block" *ngIf="incluirReceta" [class.no-print]="!tieneRecetaImprimible">
             <div class="sheet-section-toolbar no-print">
               <span class="sec-tag">RECETA MÉDICA (MEDICAMENTOS E INDICACIONES)</span>
               <button type="button" class="btn-add-med" (click)="insertarRenglonMedicamento()">
@@ -299,10 +384,10 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
             <textarea
               [(ngModel)]="textoReceta"
               class="w-textarea-auto no-print"
-              [rows]="calcularFilas(textoReceta, 4)"
+              [rows]="calcularFilas(textoReceta, formatoHoja === 'recetario' ? 3 : 4)"
               placeholder="1.- MEDICAMENTO tabletas XX mg: tomar 1 tableta cada 24 hr en la noche sin suspender&#10;2.- ...">
             </textarea>
-            <div class="only-print-block w-print-body" *ngIf="textoReceta.trim()">{{ textoReceta }}</div>
+            <div class="only-print-block w-print-body w-print-receta" *ngIf="tieneRecetaImprimible">{{ textoReceta.trim() }}</div>
           </div>
 
           <!-- ============================================================= -->
@@ -328,19 +413,19 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
               placeholder="Ej. Cita en 1 mes / Cita en 2 meses con resultados de resonancia..."
             />
             <div class="only-print-block w-print-cita" *ngIf="textoCitaMedica.trim()">
-              {{ textoCitaMedica }}
+              {{ textoCitaMedica.trim() }}
             </div>
           </div>
 
           <!-- ============================================================= -->
           <!-- SECCIÓN 3: SOLICITUD DE ESTUDIO (TAC, RMN, RX, LABS)          -->
           <!-- ============================================================= -->
-          <div class="sheet-section-block" *ngIf="incluirEstudio">
+          <div class="sheet-section-block" *ngIf="incluirEstudio" [class.no-print]="!tieneEstudioImprimible">
             <div class="sheet-section-toolbar no-print">
               <span class="sec-tag">SOLICITUD DE ESTUDIO</span>
             </div>
 
-            <div class="only-print-block formal-section-heading" *ngIf="(incluirReceta || incluirCita) && textoEstudio.trim()">
+            <div class="only-print-block formal-section-heading" *ngIf="(tieneRecetaImprimible || textoCitaMedica.trim()) && tieneEstudioImprimible">
               ESTUDIO SOLICITADO:
             </div>
             <textarea
@@ -349,13 +434,13 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
               [rows]="calcularFilas(textoEstudio, 3)"
               placeholder="Favor de realizar:&#10;TOMOGRAFIA AXIAL COMPUTARIZADA DE CRANEO simple y contrastada">
             </textarea>
-            <div class="only-print-block w-print-body" *ngIf="textoEstudio.trim()">{{ textoEstudio }}</div>
+            <div class="only-print-block w-print-body w-print-receta" *ngIf="tieneEstudioImprimible">{{ textoEstudio.trim() }}</div>
           </div>
 
           <!-- ============================================================= -->
           <!-- SECCIÓN 4: NOTA MÉDICA / CONSULTA CLÍNICA                     -->
           <!-- ============================================================= -->
-          <div class="sheet-section-block" *ngIf="incluirNota" [class.no-print]="!imprimirNotaEnHoja">
+          <div class="sheet-section-block" *ngIf="incluirNota" [class.no-print]="!imprimirNotaEnHoja || !textoNotaMedica.trim()">
             <div class="sheet-section-toolbar no-print">
               <span class="sec-tag">NOTA MÉDICA / EVOLUCIÓN (APP, PA, EF, PLAN)</span>
               <label class="print-toggle-label" title="Elige si esta nota médica también se imprime en la hoja membretada o solo se guarda en el expediente">
@@ -364,17 +449,17 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
               </label>
             </div>
 
-            <div class="only-print-block formal-section-heading" *ngIf="(incluirReceta || incluirCita || incluirEstudio) && textoNotaMedica.trim()">
+            <div class="only-print-block formal-section-heading" *ngIf="(tieneRecetaImprimible || textoCitaMedica.trim() || tieneEstudioImprimible) && textoNotaMedica.trim()">
               NOTA MÉDICA / EVOLUCIÓN:
             </div>
             <textarea
               [(ngModel)]="textoNotaMedica"
               (ngModelChange)="alCambiarNota()"
               class="w-textarea-auto no-print"
-              [rows]="calcularFilas(textoNotaMedica, 4)"
+              [rows]="calcularFilas(textoNotaMedica, formatoHoja === 'recetario' ? 3 : 4)"
               placeholder="Paciente acude a valoración neurológica... (APP, PA, EF, evolución clínica, PLAN)">
             </textarea>
-            <div class="only-print-block w-print-body" *ngIf="imprimirNotaEnHoja && textoNotaMedica.trim()">{{ textoNotaMedica }}</div>
+            <div class="only-print-block w-print-body" *ngIf="imprimirNotaEnHoja && textoNotaMedica.trim()">{{ textoNotaMedica.trim() }}</div>
           </div>
 
           <!-- ============================================================= -->
@@ -394,31 +479,45 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
           <!-- ============================================================= -->
           <!-- SECCIÓN 6: INFORME MÉDICO EXTENSO                             -->
           <!-- ============================================================= -->
-          <div class="sheet-section-block" *ngIf="incluirInforme">
+          <div class="sheet-section-block" *ngIf="incluirInforme" [class.no-print]="!textoInforme.trim()">
             <div class="sheet-section-toolbar no-print" *ngIf="incluirReceta || incluirCita || incluirNota || incluirEstudio">
               <span class="sec-tag">INFORME MÉDICO</span>
             </div>
 
-            <div class="only-print-block formal-section-heading" *ngIf="(incluirReceta || incluirCita || incluirNota || incluirEstudio) && textoInforme.trim()">
+            <div class="only-print-block formal-section-heading" *ngIf="(tieneRecetaImprimible || textoCitaMedica.trim() || (imprimirNotaEnHoja && textoNotaMedica.trim()) || tieneEstudioImprimible) && textoInforme.trim()">
               INFORME MÉDICO:
             </div>
             <textarea
               [(ngModel)]="textoInforme"
               class="w-textarea-auto no-print"
-              [rows]="calcularFilas(textoInforme, 7)"
+              [rows]="calcularFilas(textoInforme, formatoHoja === 'recetario' ? 4 : 7)"
               placeholder="Se trata de paciente masculino/femenino de XX años de edad, quien...&#10;&#10;Sin más por el momento, quedo a sus órdenes para cualquier duda o aclaración.">
             </textarea>
-            <div class="only-print-block w-print-informe" *ngIf="textoInforme.trim()">{{ textoInforme }}</div>
+            <div class="only-print-block w-print-informe" *ngIf="textoInforme.trim()">{{ textoInforme.trim() }}</div>
           </div>
 
+          </ng-container>
         </div>
 
-        <!-- PIE DE PÁGINA MEMBRETADO IDÉNTICO AL WORD DEL DR. GAXIOLA (SIEMPRE HASTA ABAJO) -->
-        <footer class="gaxiola-footer">
-          <div class="w-atentamente">A T E N T A M E N T E</div>
-          <div class="w-firma-nombre">DR DAVID ANTONIO GAXIOLA GAXIOLA</div>
-          <div class="w-direccion">
-            AV. REFORMA No. 56 10° piso, &nbsp;int. 10-B &nbsp;&nbsp;FRAC. GAMEZ, TEL (01 462) 6244355, IRAPUATO, GTO.
+        <!-- NUEVO PIE DE PÁGINA MEMBRETADO (OCULTO EN MODO RECETA) -->
+        <footer
+          class="gaxiola-footer"
+          [class.no-print]="formatoHoja === 'recetario'"
+          [class.membrete-guia]="formatoHoja === 'recetario'">
+          <div class="lh-signature-zone" *ngIf="!modoSoloMembrete">
+            <div class="w-atentamente">A T E N T A M E N T E</div>
+            <div class="lh-sig-line"></div>
+            <div class="w-firma-nombre">Dr. David Antonio Gaxiola Gaxiola</div>
+            <div class="lh-firma-sub">Neurocirujano</div>
+          </div>
+
+          <div class="lh-footer-bar">
+            <span class="lh-addr-main">
+              Av. Reforma No. 56, 10° Piso, Consultorio 10-E &nbsp;·&nbsp; Fracc. Gámez &nbsp;·&nbsp; Irapuato, Gto.
+            </span>
+            <span class="lh-addr-tel">
+              Tel. (462) 624 4355
+            </span>
           </div>
         </footer>
 
@@ -689,19 +788,34 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
     }
 
     /* ========================================================================= */
-    /* HOJA MEMBRETADA OFICIAL DEL DR. GAXIOLA (AUTO-ACOMODABLE)                */
+    /* HOJA MEMBRETADA / RECETARIO OFICIAL DEL DR. GAXIOLA (NUEVO DISEÑO)        */
     /* ========================================================================= */
+    .membrete-blank-chip {
+      border-style: dashed;
+      border-color: #94a3b8;
+    }
+    .btn-print-primary {
+      background: #11695b !important;
+      border-color: #11695b !important;
+      color: #ffffff !important;
+    }
+    .btn-print-primary mat-icon {
+      color: #ffffff !important;
+    }
+
     .word-sheet {
+      position: relative;
+      overflow: hidden;
       background: #ffffff;
       max-width: 850px;
       width: 100%;
-      min-height: 920px;
+      min-height: 940px;
       margin: 0 auto;
-      padding: clamp(22px, 3.5vw, 36px) clamp(20px, 4vw, 44px) 28px;
+      padding: clamp(22px, 3.5vw, 36px) clamp(20px, 4vw, 44px) 26px;
       border: 1px solid #cbd5e1;
       border-radius: 4px;
       box-shadow: 0 10px 28px -8px rgba(15, 23, 42, 0.12);
-      color: #000000;
+      color: #0f172a;
       font-family: Arial, Helvetica, sans-serif;
       display: flex;
       flex-direction: column;
@@ -709,62 +823,181 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
       print-color-adjust: exact;
     }
 
-    .gaxiola-letterhead {
-      display: flex;
-      align-items: flex-start;
-      justify-content: center;
-      position: relative;
-      padding-bottom: 12px;
-      margin-bottom: 14px;
-      border-bottom: 1.5px solid #000000;
-    }
-    .gaxiola-logo {
+    /* Marca de agua central sutil en hojas Carta con membrete */
+    .gaxiola-watermark {
       position: absolute;
-      left: 0;
-      top: 0;
+      top: 52%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      opacity: 0.038;
+      pointer-events: none;
+      user-select: none;
+      z-index: 0;
     }
-    .gaxiola-header-text {
+
+    /* Vista previa en pantalla proporcional al Recetario horizontal (21.5 x 14 cm) */
+    .word-sheet.formato-recetario {
+      max-width: 816px;
+      min-height: 520px;
+      padding: clamp(14px, 2vw, 20px) clamp(18px, 3.5vw, 38px) 16px;
+    }
+    .preprinted-hint {
       text-align: center;
-      padding: 0 76px;
-      line-height: 1.22;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      color: #0f766e;
+      background: #f0fdf9;
+      border: 1px dashed #99f6e4;
+      border-radius: 999px;
+      padding: 3px 12px;
+      margin: 0 auto 8px;
+      width: fit-content;
       max-width: 100%;
     }
-    .w-dr-name {
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: clamp(14pt, 2.4vw, 17.5pt);
-      font-weight: 700;
-      color: #000000;
+    .membrete-guia {
+      opacity: 0.28;
+      pointer-events: none;
+      user-select: none;
     }
-    .w-specialty {
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 10.5pt;
-      font-weight: 700;
-      color: #000000;
+    .word-sheet.formato-recetario .gaxiola-letterhead {
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+    }
+    .word-sheet.formato-recetario .gaxiola-crest svg {
+      width: 60px;
+      height: 60px;
+    }
+    .word-sheet.formato-recetario .lh-dr-name {
+      font-size: 13.5pt;
+    }
+    .word-sheet.formato-recetario .sheet-dynamic-body {
+      gap: 7px;
+    }
+
+    /* Nuevo Membrete Moderno Azul Marino (#0d2238) + Cobre (#d97236) */
+    .gaxiola-letterhead {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    .gaxiola-crest {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .gaxiola-identity {
+      flex: 1;
+      min-width: 0;
+      text-align: left;
+      line-height: 1.3;
+    }
+    .lh-eyebrow {
+      font-family: 'Plus Jakarta Sans', 'Inter', Arial, sans-serif;
+      font-size: 9.2pt;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+    .eyebrow-copper {
+      color: #cf723c;
+    }
+    .eyebrow-slate {
+      color: #556270;
+    }
+    .lh-dr-name {
+      font-family: 'Plus Jakarta Sans', 'Inter', Arial, sans-serif;
+      font-size: clamp(14.5pt, 2.3vw, 18.5pt);
+      font-weight: 800;
+      color: #0d1f36;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      margin-bottom: 4px;
+    }
+    .lh-institutions {
+      font-family: 'Inter', Arial, sans-serif;
+      font-size: 9pt;
+      font-weight: 400;
+      color: #1e293b;
+    }
+    .lh-cert {
+      font-family: 'Inter', Arial, sans-serif;
+      font-size: 9pt;
+      font-weight: 400;
+      color: #1e293b;
       margin-top: 1px;
     }
-    .w-uni, .w-cmn {
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 10pt;
-      font-weight: 700;
-      font-style: italic;
-      color: #000000;
+    .gaxiola-credentials {
+      border-left: 1.5px solid #475569;
+      padding: 2px 0 2px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      flex-shrink: 0;
+      text-align: left;
     }
-    .w-cert {
-      font-family: Arial, Helvetica, sans-serif;
+    .cred-row {
+      font-family: 'Inter', Arial, sans-serif;
+      font-size: 9pt;
+      color: #0d1f36;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      white-space: nowrap;
+    }
+    .cred-row strong {
+      font-weight: 800;
+      color: #0d1f36;
+      font-variant-numeric: tabular-nums;
+    }
+    .cred-lbl {
       font-size: 8.5pt;
-      font-style: italic;
-      color: #000000;
-      margin-top: 1px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      color: #1e293b;
     }
-    .w-cp {
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 8.5pt;
-      color: #000000;
-      margin-top: 1px;
+
+    .blank-letterhead-notice {
+      margin: auto;
+      max-width: 440px;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 16px 18px;
+      font-family: 'Inter', sans-serif;
+      color: #475569;
+    }
+    .blank-letterhead-notice mat-icon {
+      color: #11695b;
+      flex-shrink: 0;
+    }
+    .blank-letterhead-notice strong {
+      display: block;
+      color: #0f172a;
+      font-size: 13.5px;
+      margin-bottom: 4px;
+    }
+    .blank-letterhead-notice p {
+      margin: 0;
+      font-size: 12.5px;
+      line-height: 1.45;
     }
 
     /* Cuerpo Dinámico que acomoda las secciones combinadas */
     .sheet-dynamic-body {
+      position: relative;
+      z-index: 1;
       display: flex;
       flex-direction: column;
       gap: 11px;
@@ -810,12 +1043,16 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
       border-bottom: 1px solid #11695b;
     }
     .w-nombre { width: 100%; }
+    .w-nombre-impreso { font-family: Arial, sans-serif; font-size: 11pt; font-weight: 700; font-style: italic; color: #000; }
+    .w-informe-pac-impreso { font-family: Arial, sans-serif; font-size: 10pt; font-weight: 700; font-style: italic; color: #000; }
     .w-edad-group { display: flex; align-items: baseline; gap: 4px; flex-shrink: 0; }
     .w-edad { width: 48px; text-align: right; }
     .w-a-label { font-family: Arial, sans-serif; font-size: 11pt; font-weight: 700; font-style: italic; }
+    .w-edad-impresa { font-family: Arial, sans-serif; font-size: 11pt; font-weight: 700; font-style: italic; color: #000; }
     .w-fecha-group { flex-shrink: 0; }
     .w-fecha { width: 140px; }
     .w-fecha-impresa { font-family: Arial, sans-serif; font-size: 11pt; font-weight: 700; font-style: italic; }
+    .w-vital-impreso { font-family: Arial, sans-serif; font-size: 10.5pt; color: #000; }
 
     /* Signos vitales (Ta y Peso) */
     .carta-row-vitales {
@@ -1015,6 +1252,9 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
       text-align: justify;
       color: #000000;
     }
+    .w-print-receta {
+      text-align: left;
+    }
     .w-print-informe {
       font-family: Arial, Helvetica, sans-serif;
       font-size: 10pt;
@@ -1089,30 +1329,77 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
       outline: none;
     }
 
-    /* Pie de Página Oficial del Dr. Gaxiola (Anclado siempre hasta abajo) */
+    /* Nuevo Pie de Página Oficial Armonizado (Azul Marino + Acento Cobre) */
     .gaxiola-footer {
+      position: relative;
+      z-index: 1;
       margin-top: auto;
-      padding-top: 20px;
+      padding-top: 22px;
       text-align: center;
-      font-family: Arial, Helvetica, sans-serif;
-      color: #000000;
+      color: #0d1f36;
       width: 100%;
     }
+    .lh-signature-zone {
+      margin-bottom: 14px;
+    }
     .w-atentamente {
-      font-size: 10pt;
+      font-family: 'Plus Jakarta Sans', 'Inter', Arial, sans-serif;
+      font-size: 8.5pt;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      color: #556270;
       margin-bottom: 30px;
-      letter-spacing: 0.05em;
+    }
+    .lh-sig-line {
+      width: 220px;
+      border-top: 1.5px solid #475569;
+      margin: 0 auto 6px;
     }
     .w-firma-nombre {
-      font-size: 10pt;
-      font-weight: 700;
-      margin-bottom: 5px;
+      font-family: 'Plus Jakarta Sans', 'Inter', Arial, sans-serif;
+      font-size: 10.5pt;
+      font-weight: 800;
+      color: #0d1f36;
     }
-    .w-direccion {
+    .lh-firma-sub {
+      font-family: 'Inter', Arial, sans-serif;
+      font-size: 8pt;
+      font-weight: 600;
+      color: #cf723c;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-top: 1px;
+    }
+    .lh-footer-bar {
+      position: relative;
+      border-top: 1.5px solid #cbd5e1;
+      padding-top: 9px;
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px 16px;
+      font-family: 'Inter', Arial, sans-serif;
       font-size: 8.5pt;
-      border-top: 1.5px solid #000000;
-      padding-top: 5px;
-      line-height: 1.3;
+      color: #1e293b;
+    }
+    .lh-footer-bar::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: -1.5px;
+      width: 72px;
+      height: 2px;
+      background: #d97236;
+    }
+    .lh-addr-main {
+      font-weight: 500;
+    }
+    .lh-addr-tel {
+      font-weight: 800;
+      color: #0d1f36;
+      letter-spacing: 0.02em;
     }
 
     @media screen and (max-width: 768px) {
@@ -1167,15 +1454,23 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
       .gaxiola-letterhead {
         flex-direction: column;
         align-items: center;
+        text-align: center;
         gap: 8px;
       }
-      .gaxiola-logo {
-        position: static;
+      .gaxiola-identity {
+        text-align: center;
       }
-      .gaxiola-header-text {
-        padding: 0;
+      .gaxiola-credentials {
+        border-left: none;
+        border-top: 1px solid #cbd5e1;
+        padding-left: 0;
+        padding-top: 6px;
+        flex-direction: row;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
       }
-      .w-dr-name {
+      .lh-dr-name {
         font-size: 13pt;
       }
       .carta-row-cabecera {
@@ -1204,46 +1499,13 @@ import { ExpedientesService, Consulta, Paciente } from '../../services/expedient
     }
 
     @media print {
-      @page {
-        size: letter;
-        margin: 12mm 14mm;
-      }
       .no-print { display: none !important; }
       .only-print { display: inline !important; }
       .only-print-block { display: block !important; }
-      .word-sheet {
-        box-shadow: none !important;
-        border: none !important;
+      .composer-shell {
+        display: block !important;
+        margin: 0 !important;
         padding: 0 !important;
-        max-width: 100% !important;
-        min-height: 92vh !important;
-        display: flex !important;
-        flex-direction: column !important;
-        -webkit-print-color-adjust: exact !important;
-        print-color-adjust: exact !important;
-      }
-      .gaxiola-letterhead {
-        flex-direction: row !important;
-        justify-content: center !important;
-      }
-      .gaxiola-logo {
-        position: absolute !important;
-        left: 0 !important;
-        top: 0 !important;
-      }
-      .gaxiola-header-text {
-        padding: 0 76px !important;
-      }
-      .gaxiola-footer {
-        margin-top: auto !important;
-        padding-top: 16px !important;
-        break-inside: avoid;
-        page-break-inside: avoid;
-      }
-      .w-input-header, .w-input-vital, .w-input-informe-pac {
-        border: none !important;
-        padding-left: 0 !important;
-        padding-right: 0 !important;
       }
       .carta-row-cabecera, .dx-inline-block {
         border: none !important;
@@ -1257,12 +1519,16 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
   @Input() edadInicial?: number;
   @Input() telefonoInicial?: string;
   @Input() fuenteInicial = 'formato carta copia 5.0.docx';
-  @Input() tipoInicial?: 'Consulta' | 'Nota Médica' | 'Receta' | 'Estudio' | 'Informe Médico';
+  @Input() tipoInicial?: 'Consulta' | 'Nota Médica' | 'Receta' | 'Estudio' | 'Informe Médico' | 'Solo Membrete';
   @Input() consultaInicial: Consulta | null = null;
   @Input() mostrarCerrar = false;
 
   @Output() guardado = new EventEmitter<{ id: number; pacienteId: number; nombreCompleto: string }>();
   @Output() cerrar = new EventEmitter<void>();
+
+  // Receta va en tamaño Recetario (sin membrete y sin fecha); todos los demás en Carta con membrete
+  formatoHoja: 'recetario' | 'carta' = 'recetario';
+  modoSoloMembrete = false;
 
   // Secciones independientes y combinables dentro de la Hoja Membretada
   incluirReceta = true;
@@ -1271,7 +1537,7 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
   incluirEstudio = false;
   incluirDiagnostico = true;
   incluirInforme = false;
-  imprimirNotaEnHoja = true;
+  imprimirNotaEnHoja = false;
 
   // Campos de la Hoja Membretada
   pacienteIdSeleccionado?: number;
@@ -1296,6 +1562,7 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
 
   constructor(
     private svc: ExpedientesService,
+    private printPdf: PrintPdfService,
     private router: Router,
     private cdr: ChangeDetectorRef
   ) {}
@@ -1338,11 +1605,17 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
   }
 
   private sincronizarInputs() {
+    this.modoSoloMembrete = false;
     if (this.pacienteId) this.pacienteIdSeleccionado = this.pacienteId;
     if (this.nombreInicial) this.nombrePaciente = this.nombreInicial;
     if (this.edadInicial !== undefined) this.edad = this.edadInicial;
     if (this.fuenteInicial) {
       this.fuenteArchivo = this.fuenteInicial.split('|')[0].trim();
+    }
+
+    if (this.tipoInicial === 'Solo Membrete') {
+      this.activarSoloMembrete();
+      return;
     }
 
     if (this.consultaInicial) {
@@ -1386,6 +1659,7 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
           this.textoNotaMedica = separado.nota;
           this.incluirCita = !!this.textoCitaMedica;
           this.incluirNota = !!this.textoNotaMedica || c.tipoRegistro === 'Nota Médica';
+          this.imprimirNotaEnHoja = !this.incluirReceta;
         }
 
         if (!this.incluirReceta && !this.incluirCita && !this.incluirNota && !this.incluirEstudio) {
@@ -1425,48 +1699,97 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
         this.incluirReceta = false;
         this.incluirCita = true;
         this.incluirNota = true;
+        this.imprimirNotaEnHoja = true;
         this.incluirEstudio = false;
         this.incluirDiagnostico = true;
         this.incluirInforme = false;
       } else {
-        // Por defecto activa Receta + Cita médica + Nota médica + Diagnóstico
+        // Por defecto activa Receta (sin membrete ni fecha al imprimir) + Cita + Nota para expediente
         this.incluirReceta = true;
         this.incluirCita = true;
         this.incluirNota = true;
+        this.imprimirNotaEnHoja = false;
         this.incluirEstudio = false;
-        this.incluirDiagnostico = true;
+        this.incluirDiagnostico = false;
         this.incluirInforme = false;
         this.textoReceta = '1.- ';
       }
     }
+    this.actualizarFormatoAutomatico();
     this.cdr.detectChanges();
   }
 
+  activarSoloMembrete() {
+    this.modoSoloMembrete = true;
+    this.incluirReceta = false;
+    this.incluirCita = false;
+    this.incluirNota = false;
+    this.incluirEstudio = false;
+    this.incluirDiagnostico = false;
+    this.incluirInforme = false;
+    this.formatoHoja = 'carta';
+    this.cdr.detectChanges();
+  }
+
+  private actualizarFormatoAutomatico() {
+    if (this.modoSoloMembrete) {
+      this.formatoHoja = 'carta';
+      return;
+    }
+    // Solo la Receta va sin membrete y en tamaño Recetario; todos los demás llevan membrete en Carta
+    if (this.incluirReceta && !this.incluirInforme && !this.incluirEstudio) {
+      this.formatoHoja = 'recetario';
+    } else {
+      this.formatoHoja = 'carta';
+    }
+  }
+
   alternarSeccion(seccion: 'receta' | 'cita' | 'nota' | 'estudio' | 'diagnostico' | 'informe') {
+    const estabaEnSoloMembrete = this.modoSoloMembrete;
+    this.modoSoloMembrete = false;
+
     if (seccion === 'receta') {
-      this.incluirReceta = !this.incluirReceta;
+      this.incluirReceta = estabaEnSoloMembrete ? true : !this.incluirReceta;
       if (this.incluirReceta && !this.textoReceta.trim()) {
         this.textoReceta = '1.- ';
       }
+      if (!this.incluirReceta && this.incluirNota) {
+        this.imprimirNotaEnHoja = true;
+      } else if (this.incluirReceta) {
+        this.imprimirNotaEnHoja = false;
+      }
     } else if (seccion === 'cita') {
-      this.incluirCita = !this.incluirCita;
+      this.incluirCita = estabaEnSoloMembrete ? true : !this.incluirCita;
       if (this.incluirCita && !this.textoCitaMedica.trim()) {
         this.textoCitaMedica = 'Cita en 1 mes';
       }
     } else if (seccion === 'nota') {
-      this.incluirNota = !this.incluirNota;
+      this.incluirNota = estabaEnSoloMembrete ? true : !this.incluirNota;
+      if (this.incluirNota && !this.incluirReceta) {
+        this.imprimirNotaEnHoja = true;
+      }
     } else if (seccion === 'estudio') {
-      this.incluirEstudio = !this.incluirEstudio;
-      if (this.incluirEstudio && !this.textoEstudio.trim()) {
-        this.textoEstudio = 'Favor de realizar:\n';
+      this.incluirEstudio = estabaEnSoloMembrete ? true : !this.incluirEstudio;
+      if (this.incluirEstudio) {
+        if (!this.tieneRecetaImprimible) {
+          this.incluirReceta = false;
+        }
+        if (!this.textoEstudio.trim()) {
+          this.textoEstudio = 'Favor de realizar:\n';
+        }
       }
     } else if (seccion === 'diagnostico') {
-      this.incluirDiagnostico = !this.incluirDiagnostico;
+      this.incluirDiagnostico = estabaEnSoloMembrete ? true : !this.incluirDiagnostico;
     } else if (seccion === 'informe') {
-      this.incluirInforme = !this.incluirInforme;
-      if (this.incluirInforme && !this.textoInforme.trim()) {
-        const edadTxt = this.edad ? `de ${this.edad} años de edad, ` : '';
-        this.textoInforme = `Se trata de paciente ${edadTxt}quien acude a consulta de Neurocirugía.\n\nSin más por el momento, quedo a sus órdenes para cualquier duda o aclaración.`;
+      this.incluirInforme = estabaEnSoloMembrete ? true : !this.incluirInforme;
+      if (this.incluirInforme) {
+        if (!this.tieneRecetaImprimible) {
+          this.incluirReceta = false;
+        }
+        if (!this.textoInforme.trim()) {
+          const edadTxt = this.edad ? `de ${this.edad} años de edad, ` : '';
+          this.textoInforme = `Se trata de paciente ${edadTxt}quien acude a consulta de Neurocirugía.\n\nSin más por el momento, quedo a sus órdenes para cualquier duda o aclaración.`;
+        }
       }
     }
 
@@ -1474,6 +1797,7 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
     if (!this.incluirReceta && !this.incluirCita && !this.incluirNota && !this.incluirEstudio && !this.incluirInforme) {
       this.incluirReceta = true;
     }
+    this.actualizarFormatoAutomatico();
     this.cdr.detectChanges();
   }
 
@@ -1494,6 +1818,7 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
   }
 
   get etiquetaCombinacionActual(): string {
+    if (this.modoSoloMembrete) return 'Solo hoja membretada';
     const partes: string[] = [];
     if (this.incluirReceta) partes.push('Receta');
     if (this.incluirCita) partes.push('Cita médica');
@@ -1578,12 +1903,56 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
   }
 
   irAlExpediente(id: number) {
-    this.router.navigate(['/expediente', id]);
+    const ref = this.svc.refDe(id);
+    if (!ref) return;
+    this.router.navigate(['/expediente', ref]);
   }
 
   get fechaDdMmYyyy(): string {
     const partes = this.fechaConsulta.split('-');
     return partes.length === 3 ? `${partes[2]}-${partes[1]}-${partes[0]}` : this.fechaConsulta;
+  }
+
+  get pesoImpreso(): string {
+    const limpio = this.peso.trim();
+    if (!limpio) return '';
+    return limpio.toLowerCase().includes('kg') ? limpio : `${limpio} kg`;
+  }
+
+  get tieneRecetaImprimible(): boolean {
+    const t = this.textoReceta.trim();
+    return this.incluirReceta && t.length > 0 && !/^\d+\.-$/.test(t);
+  }
+
+  get tieneEstudioImprimible(): boolean {
+    const t = this.textoEstudio.trim();
+    return this.incluirEstudio && t.length > 0 && t.toLowerCase() !== 'favor de realizar:';
+  }
+
+  /**
+   * Estima la cantidad de renglones reales que ocupará el cuerpo impreso
+   * para compactar automáticamente el recetario si tiene mucho texto.
+   */
+  get totalLineasImprimibles(): number {
+    const contarRenglones = (txt: string, charsPorLinea = 78): number => {
+      const limpio = txt.trim();
+      if (!limpio) return 0;
+      return limpio
+        .split('\n')
+        .reduce((acc, l) => acc + Math.max(1, Math.ceil(l.length / charsPorLinea)), 0);
+    };
+
+    let total = 0;
+    if (this.tensionArterial.trim() || this.peso.trim()) total += 1;
+    if (this.tieneRecetaImprimible) total += contarRenglones(this.textoReceta);
+    if (this.incluirCita && this.textoCitaMedica.trim()) total += contarRenglones(this.textoCitaMedica);
+    if (this.tieneEstudioImprimible) total += 1 + contarRenglones(this.textoEstudio);
+    if (this.incluirNota && this.imprimirNotaEnHoja && this.textoNotaMedica.trim()) {
+      total += 1 + contarRenglones(this.textoNotaMedica);
+    }
+    if (this.incluirDiagnostico && this.diagnostico.trim()) total += 1;
+    if (this.incluirInforme && this.textoInforme.trim()) total += contarRenglones(this.textoInforme);
+    return total;
   }
 
   get fechaFormateadaLarga(): string {
@@ -1615,7 +1984,7 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
       ? `${this.tensionArterial ? 'Ta ' + this.tensionArterial.trim() : ''} ${pesoFormateado ? 'Peso ' + pesoFormateado : ''}`.trim()
       : '';
 
-    const medicamentosGuardar = this.incluirReceta && this.textoReceta.trim()
+    const medicamentosGuardar = this.tieneRecetaImprimible
       ? this.textoReceta.trim()
       : undefined;
 
@@ -1692,6 +2061,32 @@ export class HojaMembretadaComponent implements OnInit, OnChanges {
   }
 
   imprimirHoja() {
-    window.print();
+    const esInformePuro =
+      this.incluirInforme &&
+      !this.incluirReceta &&
+      !this.incluirCita &&
+      !this.incluirNota &&
+      !this.incluirEstudio;
+
+    this.printPdf.imprimirSinEncabezadosNavegador({
+      formatoHoja: this.formatoHoja,
+      modoSoloMembrete: this.modoSoloMembrete,
+      esInformePuro,
+      nombrePaciente: this.nombrePaciente,
+      edad: this.edad,
+      fechaDdMmYyyy: this.fechaDdMmYyyy,
+      fechaFormateadaLarga: this.fechaFormateadaLarga,
+      tensionArterial: this.tensionArterial,
+      pesoImpreso: this.pesoImpreso,
+      textoReceta: this.tieneRecetaImprimible ? this.textoReceta.trim() : undefined,
+      textoCitaMedica: this.incluirCita && this.textoCitaMedica.trim() ? this.textoCitaMedica.trim() : undefined,
+      textoEstudio: this.tieneEstudioImprimible ? this.textoEstudio.trim() : undefined,
+      textoNotaMedica:
+        this.incluirNota && this.imprimirNotaEnHoja && this.textoNotaMedica.trim()
+          ? this.textoNotaMedica.trim()
+          : undefined,
+      diagnostico: this.incluirDiagnostico && this.diagnostico.trim() ? this.diagnostico.trim() : undefined,
+      textoInforme: this.incluirInforme && this.textoInforme.trim() ? this.textoInforme.trim() : undefined
+    });
   }
 }

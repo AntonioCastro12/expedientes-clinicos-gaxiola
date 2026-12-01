@@ -4,6 +4,6 @@ import { ExpedienteComponent } from './components/expediente/expediente.componen
 
 export const routes: Routes = [
   { path: '', component: BusquedaComponent },
-  { path: 'expediente/:id', component: ExpedienteComponent },
+  { path: 'expediente/:ref', component: ExpedienteComponent },
   { path: '**', redirectTo: '' }
 ];

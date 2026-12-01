@@ -1,10 +1,12 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { tap, shareReplay } from 'rxjs/operators';
 
 export interface Paciente {
   id: number;
+  /** Referencia firmada que se usa en las URLs (el número consecutivo nunca sale en la dirección) */
+  ref: string;
   nombreCompleto: string;
   edad?: number;
   fechaNacimiento?: string;
@@ -30,6 +32,7 @@ export interface Consulta {
 
 export interface PacienteDetalle {
   id: number;
+  ref: string;
   nombreCompleto: string;
   edad?: number;
   fechaNacimiento?: string;
@@ -83,8 +86,25 @@ export class ExpedientesService {
   private cacheExpedientes = new Map<number, PacienteDetalle>();
   private enVuelo = new Map<number, Observable<PacienteDetalle>>();
   private cacheResumen = new Map<number, Paciente>();
+  private refPorId = new Map<number, string>();
+  private idPorRef = new Map<string, number>();
 
   constructor(private http: HttpClient) {}
+
+  private registrarRef(id: number, ref?: string): void {
+    if (!ref) return;
+    this.refPorId.set(id, ref);
+    this.idPorRef.set(ref, id);
+  }
+
+  /** Referencia firmada para armar URLs de un paciente conocido. */
+  refDe(id: number): string | undefined {
+    return this.refPorId.get(id);
+  }
+
+  idDeRef(ref: string): number | undefined {
+    return this.idPorRef.get(ref);
+  }
 
   buscar(q: string, page = 1, pageSize = 20, fuente = ''): Observable<BusquedaResult> {
     let params = new HttpParams()
@@ -96,7 +116,10 @@ export class ExpedientesService {
     }
     return this.http.get<BusquedaResult>(`${this.API}/pacientes/buscar`, { params }).pipe(
       tap(res => {
-        res.pacientes?.forEach(p => this.cacheResumen.set(p.id, p));
+        res.pacientes?.forEach(p => {
+          this.cacheResumen.set(p.id, p);
+          this.registrarRef(p.id, p.ref);
+        });
       })
     );
   }
@@ -114,6 +137,20 @@ export class ExpedientesService {
     this.getPaciente(id).subscribe({ error: () => {} });
   }
 
+  /** Carga un expediente a partir de la referencia firmada que viene en la URL. */
+  getPacientePorRef(ref: string, forzarRecarga = false): Observable<PacienteDetalle> {
+    const idConocido = this.idPorRef.get(ref);
+    if (idConocido !== undefined) {
+      return this.getPaciente(idConocido, forzarRecarga);
+    }
+    return this.http.get<PacienteDetalle>(`${this.API}/pacientes/${encodeURIComponent(ref)}`).pipe(
+      tap(p => {
+        this.registrarRef(p.id, p.ref);
+        this.cacheExpedientes.set(p.id, p);
+      })
+    );
+  }
+
   getPaciente(id: number, forzarRecarga = false): Observable<PacienteDetalle> {
     if (!forzarRecarga && this.cacheExpedientes.has(id)) {
       return of(this.cacheExpedientes.get(id)!);
@@ -121,8 +158,13 @@ export class ExpedientesService {
     if (!forzarRecarga && this.enVuelo.has(id)) {
       return this.enVuelo.get(id)!;
     }
-    const req$ = this.http.get<PacienteDetalle>(`${this.API}/pacientes/${id}`).pipe(
+    const ref = this.refPorId.get(id);
+    if (!ref) {
+      return throwError(() => new Error('Referencia del paciente no disponible.'));
+    }
+    const req$ = this.http.get<PacienteDetalle>(`${this.API}/pacientes/${encodeURIComponent(ref)}`).pipe(
       tap(p => {
+        this.registrarRef(p.id, p.ref);
         this.cacheExpedientes.set(id, p);
         this.enVuelo.delete(id);
       }),
@@ -139,7 +181,10 @@ export class ExpedientesService {
   getRecientes(limit = 12): Observable<Paciente[]> {
     return this.http.get<Paciente[]>(`${this.API}/pacientes/recientes?limit=${limit}`).pipe(
       tap(lista => {
-        lista?.forEach(p => this.cacheResumen.set(p.id, p));
+        lista?.forEach(p => {
+          this.cacheResumen.set(p.id, p);
+          this.registrarRef(p.id, p.ref);
+        });
       })
     );
   }
@@ -158,16 +203,21 @@ export class ExpedientesService {
     );
   }
 
-  crearConsulta(payload: CrearConsultaPayload): Observable<{ id: number; pacienteId: number; nombreCompleto: string }> {
-    return this.http.post<{ id: number; pacienteId: number; nombreCompleto: string }>(`${this.API}/consultas`, payload).pipe(
+  crearConsulta(payload: CrearConsultaPayload): Observable<{ id: number; pacienteId: number; ref: string; nombreCompleto: string }> {
+    return this.http.post<{ id: number; pacienteId: number; ref: string; nombreCompleto: string }>(`${this.API}/consultas`, payload).pipe(
       tap(res => {
+        this.registrarRef(res.pacienteId, res.ref);
         this.cacheExpedientes.delete(res.pacienteId);
       })
     );
   }
 
   actualizarPaciente(id: number, paciente: Partial<PacienteDetalle>): Observable<void> {
-    return this.http.put<void>(`${this.API}/pacientes/${id}`, paciente).pipe(
+    const ref = this.refPorId.get(id);
+    if (!ref) {
+      return throwError(() => new Error('Referencia del paciente no disponible.'));
+    }
+    return this.http.put<void>(`${this.API}/pacientes/${encodeURIComponent(ref)}`, paciente).pipe(
       tap(() => {
         const cached = this.cacheExpedientes.get(id);
         if (cached) {

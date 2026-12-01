@@ -51,20 +51,232 @@ button, input, select, textarea {
 ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
+/* Regla @page a nivel raíz y SIN !important para que Chrome/Edge respete margin: 0
+   y desactive automáticamente fecha/hora, título/URL y numeración 1/1 */
+@page {
+  size: letter portrait;
+  margin: 0;
+}
+
 @media print {
-  @page {
-    size: letter;
-    margin: 12mm 16mm;
-  }
+
   .no-print {
     display: none !important;
   }
-  html, body, .page-shell, .main-container, .editor-section {
+
+  .only-print {
+    display: inline !important;
+  }
+
+  .only-print-block {
+    display: block !important;
+  }
+
+  html,
+  body,
+  app-root,
+  .app-unlocked-enter,
+  .page-shell,
+  .main-container,
+  .workspace-layout,
+  .center-workspace,
+  .exp-page,
+  .exp-container,
+  .editor-section,
+  .composer-shell {
+    display: block !important;
     background: #ffffff !important;
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
     overflow: visible !important;
+    animation: none !important;
+  }
+
+  /* Base común de la hoja impresa */
+  .word-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    max-width: 215.9mm !important;
+    display: flex !important;
+    flex-direction: column !important;
+    box-sizing: border-box !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .word-sheet .gaxiola-letterhead {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    position: relative !important;
+  }
+
+  .word-sheet .gaxiola-credentials {
+    border-left: 1.5px solid #475569 !important;
+    padding-left: 16px !important;
+    flex-direction: column !important;
+  }
+
+  .word-sheet .gaxiola-footer {
+    margin-top: auto !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .word-sheet .carta-row-cabecera,
+  .word-sheet .dx-inline-block {
+    border: none !important;
+  }
+
+  /* ======================================================================= */
+  /* MODO RECETARIO PREIMPRESO (SIN MEMBRETE, SIN PIE Y SIN FECHA)           */
+  /* Calibrado exactamente con las medidas del recetario físico y del Word   */
+  /* original del Dr. Gaxiola: deja libre el membrete superior (33.5 mm) y   */
+  /* la dirección inferior (>118 mm), alineando Nombre y Edad sin Fecha.     */
+  /* ======================================================================= */
+  .word-sheet.formato-recetario {
+    min-height: 0 !important;
+    height: auto !important;
+    max-height: 118mm !important;
+    padding: 33.5mm 16mm 4mm 23.5mm !important;
+    overflow: hidden !important;
+  }
+
+  .word-sheet.formato-recetario .gaxiola-letterhead,
+  .word-sheet.formato-recetario .gaxiola-footer,
+  .word-sheet.formato-recetario .gaxiola-watermark {
+    display: none !important;
+  }
+
+  /* Oculta la fecha en la Receta conservando la posición exacta de la Edad */
+  .word-sheet.formato-recetario .fecha-oculta-recetario {
+    visibility: hidden !important;
+    width: 27mm !important;
+  }
+
+  .word-sheet.formato-recetario .sheet-dynamic-body {
+    gap: 5px !important;
+  }
+
+  .word-sheet.formato-recetario .carta-row-cabecera {
+    display: flex !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 4mm !important;
+  }
+
+  .word-sheet.formato-recetario .paciente-autocomplete-wrap {
+    padding-left: 14.5mm !important;
+    flex: 1 1 auto !important;
+    max-width: 118mm !important;
+  }
+
+  .word-sheet.formato-recetario .w-edad-group {
+    width: 22mm !important;
+    justify-content: center !important;
+    text-align: center !important;
+    margin-left: auto !important;
+  }
+
+  .word-sheet.formato-recetario .w-fecha-group {
+    width: 27mm !important;
+    text-align: right !important;
+  }
+
+  .word-sheet.formato-recetario .w-nombre-impreso,
+  .word-sheet.formato-recetario .w-edad-impresa,
+  .word-sheet.formato-recetario .w-fecha-impresa,
+  .word-sheet.formato-recetario .w-informe-pac-impreso {
+    font-size: 10.5pt !important;
+  }
+
+  .word-sheet.formato-recetario .carta-row-vitales {
+    font-size: 10pt !important;
+    margin-bottom: 2mm !important;
+  }
+
+  .word-sheet.formato-recetario .w-vital-impreso {
+    font-size: 10pt !important;
+  }
+
+  .word-sheet.formato-recetario .informe-fecha-derecha {
+    font-size: 9.5pt !important;
+    margin: 0 0 3px !important;
+  }
+
+  .word-sheet.formato-recetario .informe-destinatario,
+  .word-sheet.formato-recetario .informe-paciente-linea {
+    font-size: 9.5pt !important;
+    margin-bottom: 4px !important;
+  }
+
+  .word-sheet.formato-recetario .formal-section-heading {
+    font-size: 9pt !important;
+    margin-bottom: 1px !important;
+  }
+
+  .word-sheet.formato-recetario .w-print-body,
+  .word-sheet.formato-recetario .w-print-cita,
+  .word-sheet.formato-recetario .formal-dx-label,
+  .word-sheet.formato-recetario .formal-dx-print {
+    font-size: 10.5pt !important;
+    line-height: 1.35 !important;
+  }
+
+  .word-sheet.formato-recetario .w-print-informe {
+    font-size: 9.5pt !important;
+    line-height: 1.3 !important;
+  }
+
+  .word-sheet.formato-recetario .dx-inline-block {
+    padding-top: 2px !important;
+  }
+
+  /* Compactación automática cuando hay varios medicamentos o notas (8+ líneas) */
+  .word-sheet.formato-recetario.recetario-denso .sheet-dynamic-body {
+    gap: 3px !important;
+  }
+  .word-sheet.formato-recetario.recetario-denso .carta-row-cabecera {
+    margin-bottom: 2.5mm !important;
+  }
+  .word-sheet.formato-recetario.recetario-denso .w-print-body,
+  .word-sheet.formato-recetario.recetario-denso .w-print-cita,
+  .word-sheet.formato-recetario.recetario-denso .w-print-informe,
+  .word-sheet.formato-recetario.recetario-denso .formal-dx-label,
+  .word-sheet.formato-recetario.recetario-denso .formal-dx-print {
+    font-size: 9pt !important;
+    line-height: 1.24 !important;
+  }
+
+  /* Ultra-compacto si se incluye una nota clínica extensa en el recetario (13+ líneas) */
+  .word-sheet.formato-recetario.recetario-muy-denso .w-print-body,
+  .word-sheet.formato-recetario.recetario-muy-denso .w-print-cita,
+  .word-sheet.formato-recetario.recetario-muy-denso .w-print-informe {
+    font-size: 8pt !important;
+    line-height: 1.16 !important;
+  }
+
+  /* ======================================================================= */
+  /* MODO HOJA CARTA CON EL NUEVO MEMBRETE (INFORME, ESTUDIO, NOTA, BLANCO)  */
+  /* ======================================================================= */
+  .word-sheet.formato-carta {
+    min-height: 273mm !important;
+    padding: 14mm 18mm 10mm 18mm !important;
+  }
+  .word-sheet.formato-carta .gaxiola-footer {
+    padding-top: 16px !important;
   }
 }
